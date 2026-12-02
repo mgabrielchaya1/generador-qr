@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Recarga de Lote QR — Acceso Privado</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen py-8 px-4 flex items-center justify-center">
+  <main class="w-full max-w-xl space-y-6">
+
+    <!-- Cabecera -->
+    <header class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl text-center">
+      <span class="inline-block text-[11px] font-semibold uppercase tracking-widest px-3 py-1 rounded-full bg-amber-500/15 text-amber-300 mb-3">
+        Acceso Privado • Token de 1 Solo Uso
+      </span>
+      <h1 id="agenciaTitulo" class="text-2xl font-bold text-white">Portal de Recargas QR</h1>
+      <p class="text-slate-400 text-sm mt-1">
+        Canjeá tu token habilitado para generar tu lote de hasta <strong class="text-white">30 códigos QR</strong> en PDF.
+      </p>
+    </header>
+
+    <!-- Formulario de Canje -->
+    <section id="panelForm" class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-4">
+      <div>
+        <label for="token" class="block text-xs font-semibold uppercase tracking-wider text-amber-300 mb-1.5">
+          Token de autorización (1 solo uso)
+        </label>
+        <input id="token" type="text" autocomplete="off" placeholder="Ej: REC-8K4M9P2X"
+          class="w-full rounded-xl bg-slate-950 border border-amber-500/40 px-4 py-3 text-sm font-mono uppercase tracking-wider text-white focus:outline-none focus:border-amber-400" />
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label for="marca" class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+            Título arriba de cada tarjeta
+          </label>
+          <input id="marca" type="text" placeholder="Ej: Mi Academia"
+            class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500" />
+        </div>
+
+        <div>
+          <label for="prefijo" class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+            Código corto (máx. 8 letras)
+          </label>
+          <input id="prefijo" type="text" maxlength="8" placeholder="Ej: CURSO"
+            class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm font-mono uppercase text-white focus:outline-none focus:border-blue-500" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="sm:col-span-2">
+          <label for="baseUrl" class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+            Link de tu página de canje
+          </label>
+          <input id="baseUrl" type="url" placeholder="https://tu-pagina.vercel.app"
+            class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500" />
+          <p class="text-[11px] text-slate-500 mt-1">Si tu token ya tiene el link asignado, podés dejarlo vacío.</p>
+        </div>
+
+        <div>
+          <label for="cantidad" class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+            Cantidad (máx. 30)
+          </label>
+          <input id="cantidad" type="number" min="1" max="30" value="30"
+            class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500" />
+        </div>
+      </div>
+
+      <div id="errorBox" class="hidden rounded-xl bg-red-500/15 border border-red-500/35 text-red-300 text-xs px-4 py-3"></div>
+
+      <button id="btnCanjear" type="button"
+        class="w-full rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 transition text-white font-semibold py-3.5 px-5 text-sm shadow-lg cursor-pointer flex items-center justify-center gap-2">
+        <span id="btnTexto">Validar Token y Generar Lote (30 QRs)</span>
+        <svg id="btnSpinner" class="hidden animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+        </svg>
+      </button>
+    </section>
+
+    <!-- Resultado tras canje exitoso -->
+    <section id="panelExito" class="hidden bg-slate-900 border border-emerald-500/40 rounded-2xl p-6 shadow-xl space-y-4">
+      <div class="text-center space-y-1">
+        <h2 class="text-xl font-bold text-emerald-400" id="exitoTitulo">¡Lote de 30 QRs generado!</h2>
+        <p class="text-xs text-slate-400">
+          Tu token fue consumido e inhabilitado correctamente. Descargá el PDF antes de cerrar esta ventana.
+        </p>
+      </div>
+
+      <div id="badgeAutoSheet" class="hidden rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs px-4 py-3 text-center">
+        ✓ Los 30 códigos ya se cargaron automáticamente en tu planilla de Google Sheets. Solo descargá e imprimí el PDF.
+      </div>
+
+      <button id="btnDescargarPdf" type="button"
+        class="w-full rounded-xl bg-white hover:bg-slate-200 transition text-slate-950 font-semibold py-3.5 px-5 text-sm shadow-lg cursor-pointer">
+        Descargar PDF de Tarjetas (A4)
+      </button>
+
+      <!-- Bloque visible solo si no hubo carga automática al Sheet -->
+      <div id="bloqueManualSheets" class="hidden space-y-3 pt-2 border-t border-slate-800">
+        <button id="btnCopiarSheets" type="button"
+          class="w-full rounded-xl bg-emerald-600 hover:bg-emerald-500 transition text-white font-semibold py-3 px-4 text-sm cursor-pointer">
+          Copiar códigos para pegar en Google Sheets
+        </button>
+        <p id="copyOk" class="hidden text-xs text-emerald-300 text-center">
+          ✓ Copiados. Abrí la pestaña <strong>Codigos</strong> de tu Sheet y pegá con <strong>Ctrl + V</strong>.
+        </p>
+        <textarea id="txtCodigos" readonly rows="4"
+          class="w-full rounded-xl bg-slate-950 border border-slate-800 p-3 text-xs font-mono text-slate-300"></textarea>
+      </div>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script>
+    (function () {
+      const cfg = window.RECARGAS_CONFIG || {};
+      const params = new URLSearchParams(window.location.search);
+
+      if (cfg.nombreAgencia) {
+        document.getElementById("agenciaTitulo").textContent = cfg.nombreAgencia;
+      }
+
+      const elToken = document.getElementById("token");
+      if (params.get("token")) {
+        elToken.value = params.get("token").trim().toUpperCase();
+      }
+
+      const elError = document.getElementById("errorBox");
+      const btnCanjear = document.getElementById("btnCanjear");
+      const btnTexto = document.getElementById("btnTexto");
+      const btnSpinner = document.getElementById("btnSpinner");
+
+      let resultadoActual = null;
+
+      function mostrarError(msg) {
+        if (!msg) {
+          elError.classList.add("hidden");
+          elError.textContent = "";
+          return;
+        }
+        elError.textContent = msg;
+        elError.classList.remove("hidden");
+      }
+
+      function crearQrDataUrl(url) {
+        const qr = qrcode(0, "M");
+        qr.addData(url, "Byte");
+        qr.make();
+
+        const count = qr.getModuleCount();
+        const scale = 8;
+        const margin = 2 * scale;
+        const size = count * scale + margin * 2;
+
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, size, size);
+        ctx.fillStyle = "#000000";
+
+        for (let r = 0; r < count; r++) {
+          for (let c = 0; c < count; c++) {
+            if (qr.isDark(r, c)) {
+              ctx.fillRect(margin + c * scale, margin + r * scale, scale, scale);
+            }
+          }
+        }
+        return canvas.toDataURL("image/png");
+      }
+
+      function descargarPdf(data) {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+
+        const pageW = 210, pageH = 297, cols = 3, rows = 5;
+        const marginX = 12, marginY = 12, gapX = 4, gapY = 4;
+        const cardW = (pageW - 2 * marginX - (cols - 1) * gapX) / cols;
+        const cardH = (pageH - 2 * marginY - (rows - 1) * gapY) / rows;
+        const porPagina = cols * rows;
+
+        data.tarjetas.forEach((item, idx) => {
+          const pos = idx % porPagina;
+          if (idx > 0 && pos === 0) doc.addPage();
+
+          const col = pos % cols;
+          const row = Math.floor(pos / cols);
+          const x = marginX + col * (cardW + gapX);
+          const y = marginY + row * (cardH + gapY);
+
+          doc.setDrawColor(203, 213, 225);
+          doc.setLineWidth(0.3);
+          doc.setLineDashPattern([2, 2], 0);
+          doc.roundedRect(x, y, cardW, cardH, 3, 3, "S");
+          doc.setLineDashPattern([], 0);
+
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(8.5);
+          doc.setTextColor(15, 23, 42);
+          doc.text(String(data.marca || "Curso").slice(0, 26), x + cardW / 2, y + 6.5, { align: "center" });
+
+          const qrSize = Math.min(cardW - 14, cardH - 19);
+          const qrX = x + (cardW - qrSize) / 2;
+          const qrY = y + 9.5;
+          doc.addImage(crearQrDataUrl(item.url), "PNG", qrX, qrY, qrSize, qrSize);
+
+          doc.setFont("courier", "bold");
+          doc.setFontSize(8);
+          doc.setTextColor(30, 41, 59);
+          doc.text(item.codigo, x + cardW / 2, y + cardH - 5.5, { align: "center" });
+
+          doc.setFont("helvetica", "normal");
+          doc.setFontSize(6.2);
+          doc.setTextColor(100, 116, 139);
+          doc.text("Escanea para acceder al curso", x + cardW / 2, y + cardH - 2.5, { align: "center" });
+        });
+
+        doc.save(`TARJETAS_QR_${data.prefijo}_${data.cantidad}.pdf`);
+      }
+
+      btnCanjear.addEventListener("click", async () => {
+        mostrarError("");
+
+        if (!cfg.apiUrl || cfg.apiUrl.includes("PEGA_AQUI")) {
+          return mostrarError("Falta configurar apiUrl en config.js del portal de recargas.");
+        }
+
+        const token = elToken.value.trim().toUpperCase();
+        const marca = document.getElementById("marca").value.trim();
+        const prefijo = document.getElementById("prefijo").value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+        const baseUrl = document.getElementById("baseUrl").value.trim();
+        const cantidad = Math.min(Math.max(parseInt(document.getElementById("cantidad").value, 10) || 30, 1), 30);
+
+        if (!token) {
+          return mostrarError("Ingresá el token de autorización.");
+        }
+
+        btnCanjear.disabled = true;
+        btnSpinner.classList.remove("hidden");
+        btnTexto.textContent = "Validando token y generando...";
+
+        try {
+          const res = await fetch(cfg.apiUrl, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            redirect: "follow",
+            body: JSON.stringify({ token, marca, prefijo, baseUrl, cantidad })
+          });
+
+          const data = await res.json();
+          if (!data.ok) {
+            return mostrarError(data.message || "No se pudo validar el token.");
+          }
+
+          resultadoActual = data;
+          document.getElementById("panelForm").classList.add("hidden");
+          document.getElementById("panelExito").classList.remove("hidden");
+          document.getElementById("exitoTitulo").textContent = `¡Lote de ${data.cantidad} QRs generado!`;
+
+          if (data.cargadoEnSheet) {
+            document.getElementById("badgeAutoSheet").classList.remove("hidden");
+          } else {
+            document.getElementById("bloqueManualSheets").classList.remove("hidden");
+            document.getElementById("txtCodigos").value = data.tarjetas.map(t => `${t.codigo}\tDISPONIBLE`).join("\n");
+          }
+
+          // Descarga automática del PDF al instante
+          descargarPdf(data);
+        } catch (err) {
+          mostrarError("Error de conexión con el servidor. Intentá nuevamente.");
+        } finally {
+          btnCanjear.disabled = false;
+          btnSpinner.classList.add("hidden");
+          btnTexto.textContent = "Validar Token y Generar Lote (30 QRs)";
+        }
+      });
+
+      document.getElementById("btnDescargarPdf").addEventListener("click", () => {
+        if (resultadoActual) descargarPdf(resultadoActual);
+      });
+
+      document.getElementById("btnCopiarSheets").addEventListener("click", async () => {
+        const txt = document.getElementById("txtCodigos").value;
+        if (!txt) return;
+        try {
+          await navigator.clipboard.writeText(txt);
+        } catch (_) {
+          document.getElementById("txtCodigos").select();
+          document.execCommand("copy");
+        }
+        document.getElementById("copyOk").classList.remove("hidden");
+      });
+    })();
+  </script>
+</body>
+</html>
