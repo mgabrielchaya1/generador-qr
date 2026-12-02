@@ -32,11 +32,15 @@ module.exports = async function handler(req, res) {
       const data = JSON.parse(rawText);
       return res.status(200).json(data);
     } catch (_) {
-      const titleMatch = rawText.match(/<title[^>]*>([^<]+)<\/title>/i);
-      const cleanSnippet = (titleMatch ? titleMatch[1] : rawText.replace(/<[^>]+>/g, " "))
+      const bodyMatch = rawText.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+      const htmlSource = bodyMatch ? bodyMatch[1] : rawText;
+      const cleanSnippet = htmlSource
+        .replace(/<style[\s\S]*?<\/style>/gi, " ")
+        .replace(/<script[\s\S]*?<\/script>/gi, " ")
+        .replace(/<[^>]+>/g, " ")
         .replace(/\s+/g, " ")
         .trim()
-        .slice(0, 180);
+        .slice(0, 220);
       return res.status(200).json({
         ok: false,
         message: `Apps Script respondió error (HTTP ${upstream.status}): ${cleanSnippet || "respuesta vacía"}`
