@@ -272,13 +272,35 @@
 
         let data = null;
         try {
-          const res = await fetch(cfg.apiUrl, {
-            method: "POST",
-            headers: { "Content-Type": "text/plain;charset=utf-8" },
-            credentials: "omit",
-            redirect: "follow",
-            body: JSON.stringify({ token, marca, prefijo, baseUrl, cantidad })
-          });
+          const payload = { token, marca, prefijo, baseUrl, cantidad };
+          const usarProxyVercel = window.location.hostname.endsWith(".vercel.app") || window.location.protocol === "https:";
+
+          let res;
+          if (usarProxyVercel) {
+            res = await fetch("/api/recargar", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ apiUrl: cfg.apiUrl, ...payload })
+            });
+            // Si no existe /api/recargar (ej. GitHub Pages), usar Apps Script directo
+            if (res.status === 404 || res.status === 405) {
+              res = await fetch(cfg.apiUrl, {
+                method: "POST",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                credentials: "omit",
+                redirect: "follow",
+                body: JSON.stringify(payload)
+              });
+            }
+          } else {
+            res = await fetch(cfg.apiUrl, {
+              method: "POST",
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              credentials: "omit",
+              redirect: "follow",
+              body: JSON.stringify(payload)
+            });
+          }
 
           const rawText = await res.text();
           try {
