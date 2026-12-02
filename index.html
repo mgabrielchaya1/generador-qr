@@ -99,6 +99,8 @@
         Descargar PDF de Tarjetas (A4)
       </button>
 
+      <div id="pdfErrorBox" class="hidden rounded-xl bg-red-500/15 border border-red-500/35 text-red-300 text-xs px-4 py-3"></div>
+
       <!-- Bloque visible solo si no hubo carga automática al Sheet -->
       <div id="bloqueManualSheets" class="hidden space-y-3 pt-2 border-t border-slate-800">
         <button id="btnCopiarSheets" type="button"
@@ -130,11 +132,20 @@
       }
 
       const elError = document.getElementById("errorBox");
+      const elPdfError = document.getElementById("pdfErrorBox");
+      const elCantidad = document.getElementById("cantidad");
       const btnCanjear = document.getElementById("btnCanjear");
       const btnTexto = document.getElementById("btnTexto");
       const btnSpinner = document.getElementById("btnSpinner");
 
       let resultadoActual = null;
+
+      function actualizarTextoBoton() {
+        const cant = Math.min(Math.max(parseInt(elCantidad.value, 10) || 30, 1), 30);
+        btnTexto.textContent = `Validar Token y Generar Lote (${cant} ${cant === 1 ? "QR" : "QRs"})`;
+      }
+      elCantidad.addEventListener("input", actualizarTextoBoton);
+      actualizarTextoBoton();
 
       function mostrarError(msg) {
         if (!msg) {
@@ -144,6 +155,16 @@
         }
         elError.textContent = msg;
         elError.classList.remove("hidden");
+      }
+
+      function mostrarErrorPdf(msg) {
+        if (!msg) {
+          elPdfError.classList.add("hidden");
+          elPdfError.textContent = "";
+          return;
+        }
+        elPdfError.textContent = msg;
+        elPdfError.classList.remove("hidden");
       }
 
       function crearQrDataUrl(url) {
@@ -176,6 +197,10 @@
       }
 
       function descargarPdf(data) {
+        mostrarErrorPdf("");
+        if (typeof window.qrcode !== "function" || !window.jspdf || !window.jspdf.jsPDF) {
+          throw new Error("No cargaron las librerías de QR/PDF (revisá bloqueadores de scripts o recargá la página).");
+        }
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
 
@@ -245,44 +270,67 @@
         btnSpinner.classList.remove("hidden");
         btnTexto.textContent = "Validando token y generando...";
 
+        let data = null;
         try {
           const res = await fetch(cfg.apiUrl, {
             method: "POST",
             headers: { "Content-Type": "text/plain;charset=utf-8" },
+            credentials: "omit",
             redirect: "follow",
             body: JSON.stringify({ token, marca, prefijo, baseUrl, cantidad })
           });
 
-          const data = await res.json();
-          if (!data.ok) {
-            return mostrarError(data.message || "No se pudo validar el token.");
+          const rawText = await res.text();
+          try {
+            data = JSON.parse(rawText);
+          } catch (parseErr) {
+            console.error("Respuesta no-JSON del servidor:", res.status, rawText.slice(0, 300));
+            return mostrarError(`El servidor respondió un formato inesperado (HTTP ${res.status}). Revisá la implementación de Apps Script.`);
           }
-
-          resultadoActual = data;
-          document.getElementById("panelForm").classList.add("hidden");
-          document.getElementById("panelExito").classList.remove("hidden");
-          document.getElementById("exitoTitulo").textContent = `¡Lote de ${data.cantidad} QRs generado!`;
-
-          if (data.cargadoEnSheet) {
-            document.getElementById("badgeAutoSheet").classList.remove("hidden");
-          } else {
-            document.getElementById("bloqueManualSheets").classList.remove("hidden");
-            document.getElementById("txtCodigos").value = data.tarjetas.map(t => `${t.codigo}\tDISPONIBLE`).join("\n");
-          }
-
-          // Descarga automática del PDF al instante
-          descargarPdf(data);
-        } catch (err) {
-          mostrarError("Error de conexión con el servidor. Intentá nuevamente.");
+        } catch (netErr) {
+          console.error("Error de red/fetch:", netErr);
+          return mostrarError(`Error de conexión con el servidor (${netErr.message || "red bloqueada"}). Intentá nuevamente.`);
         } finally {
           btnCanjear.disabled = false;
           btnSpinner.classList.add("hidden");
-          btnTexto.textContent = "Validar Token y Generar Lote (30 QRs)";
+          actualizarTextoBoton();
+        }
+
+        if (!data || !data.ok) {
+          return mostrarError((data && data.message) || "No se pudo validar el token.");
+        }
+
+        resultadoActual = data;
+        document.getElementById("panelForm").classList.add("hidden");
+        document.getElementById("panelExito").classList.remove("hidden");
+        document.getElementById("exitoTitulo").textContent = `¡Lote de ${data.cantidad} QRs generado!`;
+
+        if (data.cargadoEnSheet) {
+          const badge = document.getElementById("badgeAutoSheet");
+          badge.textContent = `✓ Los ${data.cantidad} códigos ya se cargaron automáticamente en tu planilla de Google Sheets. Solo descargá e imprimí el PDF.`;
+          badge.classList.remove("hidden");
+        } else {
+          document.getElementById("bloqueManualSheets").classList.remove("hidden");
+          document.getElementById("txtCodigos").value = data.tarjetas.map(t => `${t.codigo}\tDISPONIBLE`).join("\n");
+        }
+
+        // Descarga automática del PDF (aislada para no perder el lote si falla)
+        try {
+          descargarPdf(data);
+        } catch (pdfErr) {
+          console.error("Error generando PDF:", pdfErr);
+          mostrarErrorPdf(`El lote se generó correctamente, pero falló la descarga automática del PDF: ${pdfErr.message}`);
         }
       });
 
       document.getElementById("btnDescargarPdf").addEventListener("click", () => {
-        if (resultadoActual) descargarPdf(resultadoActual);
+        if (!resultadoActual) return;
+        try {
+          descargarPdf(resultadoActual);
+        } catch (pdfErr) {
+          console.error("Error generando PDF:", pdfErr);
+          mostrarErrorPdf(`No se pudo generar el PDF: ${pdfErr.message}`);
+        }
       });
 
       document.getElementById("btnCopiarSheets").addEventListener("click", async () => {
