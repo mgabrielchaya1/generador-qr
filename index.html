@@ -167,14 +167,22 @@
         elPdfError.classList.remove("hidden");
       }
 
+      function normalizarUrlQr(url) {
+        let limpia = String(url || "").replace(/\s+/g, "");
+        if (!limpia) return "";
+        limpia = limpia.replace(/^(https?)\/\//i, "$1://");
+        return /^https?:\/\//i.test(limpia) ? limpia : "https://" + limpia;
+      }
+
       function crearQrDataUrl(url) {
+        const urlFinal = normalizarUrlQr(url);
         const qr = qrcode(0, "M");
-        qr.addData(url, "Byte");
+        qr.addData(urlFinal, "Byte");
         qr.make();
 
         const count = qr.getModuleCount();
         const scale = 8;
-        const margin = 2 * scale;
+        const margin = 4 * scale;
         const size = count * scale + margin * 2;
 
         const canvas = document.createElement("canvas");
